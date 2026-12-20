@@ -118,6 +118,8 @@ global.fetch = vi.fn();
 
 describe('oauth2', () => {
   beforeEach(() => {
+    vi.stubEnv('GOOGLE_OAUTH_CLIENT_ID', 'test-client-id');
+    vi.stubEnv('GOOGLE_OAUTH_CLIENT_SECRET', 'test-client-secret');
     vi.mocked(isHeadlessMode).mockReturnValue(false);
     (readline.createInterface as Mock).mockReturnValue({
       question: vi.fn((_query, callback) => callback('')),
@@ -293,6 +295,39 @@ describe('oauth2', () => {
       expect(fs.existsSync(credsPath)).toBe(false);
     });
 
+    it.each(['GOOGLE_OAUTH_CLIENT_ID', 'GOOGLE_OAUTH_CLIENT_SECRET'])(
+      'requires %s for Google OAuth',
+      async (missingVariable) => {
+        vi.stubEnv(missingVariable, '');
+        await expect(
+          getOauthClient(AuthType.LOGIN_WITH_GOOGLE, mockConfig),
+        ).rejects.toThrow(
+          'Set GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET',
+        );
+      },
+    );
+
+    it('allows Compute ADC without OAuth client configuration', async () => {
+      vi.stubEnv('GOOGLE_OAUTH_CLIENT_ID', '');
+      vi.stubEnv('GOOGLE_OAUTH_CLIENT_SECRET', '');
+      const credsPath = path.join(tempHomeDir, GEMINI_DIR, 'oauth_creds.json');
+      await fs.promises.mkdir(path.dirname(credsPath), { recursive: true });
+      await fs.promises.writeFile(
+        credsPath,
+        JSON.stringify({ refresh_token: 'cached-token' }),
+      );
+      vi.mocked(Compute).mockImplementation(
+        () =>
+          ({
+            getAccessToken: vi.fn().mockResolvedValue({ token: 'test-token' }),
+          }) as unknown as Compute,
+      );
+      await expect(
+        getOauthClient(AuthType.COMPUTE_ADC, mockConfig),
+      ).resolves.toBeDefined();
+      expect(OAuth2Client).not.toHaveBeenCalled();
+    });
+
     it('should emit post_auth event when loading cached credentials', async () => {
       const cachedCreds = { refresh_token: 'cached-token' };
       const credsPath = path.join(tempHomeDir, GEMINI_DIR, 'oauth_creds.json');
@@ -312,12 +347,20 @@ describe('oauth2', () => {
       const eventPromise = new Promise<void>((resolve) => {
         authEvents.once('post_auth', (creds) => {
           expect(creds.refresh_token).toBe('cached-token');
+          expect(creds.client_id).toBe('test-client-id');
+          expect(creds.client_secret).toBe('test-client-secret');
           resolve();
         });
       });
 
       await getOauthClient(AuthType.LOGIN_WITH_GOOGLE, mockConfig);
       await eventPromise;
+      expect(OAuth2Client).toHaveBeenCalledWith(
+        expect.objectContaining({
+          clientId: 'test-client-id',
+          clientSecret: 'test-client-secret',
+        }),
+      );
     });
 
     it('should throw FatalAuthenticationError in non-interactive session when manual auth is required', async () => {
@@ -744,6 +787,8 @@ describe('oauth2', () => {
       it('should use GOOGLE_CLOUD_ACCESS_TOKEN when GOOGLE_GENAI_USE_GCA is true', async () => {
         vi.stubEnv('GOOGLE_GENAI_USE_GCA', 'true');
         vi.stubEnv('GOOGLE_CLOUD_ACCESS_TOKEN', 'gcp-access-token');
+        vi.stubEnv('GOOGLE_OAUTH_CLIENT_ID', '');
+        vi.stubEnv('GOOGLE_OAUTH_CLIENT_SECRET', '');
 
         const mockSetCredentials = vi.fn();
         const mockGetAccessToken = vi

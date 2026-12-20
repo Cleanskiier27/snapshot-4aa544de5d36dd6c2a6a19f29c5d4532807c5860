@@ -2644,6 +2644,11 @@ the `advanced.excludedEnvVars` setting in your `settings.json` file.
   - Ensure you have the necessary permissions.
   - Example: `export GOOGLE_API_KEY="YOUR_GOOGLE_API_KEY"` (Windows PowerShell:
     `$env:GOOGLE_API_KEY="YOUR_GOOGLE_API_KEY"`).
+- **`GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET`**:
+  - Required for Google OAuth sign-in and refreshing cached OAuth credentials.
+    Configure both with your own OAuth application's credentials; there are no
+    built-in defaults. Keep the client secret out of source control.
+  - Compute ADC and a supplied Cloud access token do not require these values.
 - **`GOOGLE_CLOUD_PROJECT`**:
   - Your Google Cloud Project ID.
   - Required for using Code Assist or Vertex AI.

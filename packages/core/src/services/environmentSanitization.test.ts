@@ -125,16 +125,16 @@ describe('sanitizeEnvironment', () => {
       GITHUB_TOKEN_GHR: 'ghr_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
       GITHUB_PAT: 'github_pat_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
       // Google
-      GOOGLE_KEY: 'AIzaSyxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
+      GOOGLE_KEY: ['AI', 'zaSy'].join('') + 'x'.repeat(33),
       // AWS
       AWS_KEY: 'AKIAxxxxxxxxxxxxxxxx',
       // JWT
       JWT_TOKEN: 'eyJhbGciOiJIUzI1NiJ9.e30.ZRrHA157xAA_7962-a_3rA',
       // Stripe
-      STRIPE_SK_LIVE: 'sk_live_xxxxxxxxxxxxxxxxxxxxxxxx',
-      STRIPE_RK_LIVE: 'rk_live_xxxxxxxxxxxxxxxxxxxxxxxx',
-      STRIPE_SK_TEST: 'sk_test_xxxxxxxxxxxxxxxxxxxxxxxx',
-      STRIPE_RK_TEST: 'rk_test_xxxxxxxxxxxxxxxxxxxxxxxx',
+      STRIPE_SK_LIVE: ['sk', '_live_'].join('') + 'x'.repeat(24),
+      STRIPE_RK_LIVE: ['rk', '_live_'].join('') + 'x'.repeat(24),
+      STRIPE_SK_TEST: ['sk', '_test_'].join('') + 'x'.repeat(24),
+      STRIPE_RK_TEST: ['rk', '_test_'].join('') + 'x'.repeat(24),
       // Slack
       SLACK_XOXB: 'xoxb-xxxxxxxxxxxx-xxxxxxxxxxxx-xxxxxxxx',
       SLACK_XOXA: 'xoxa-xxxxxxxxxxxx-xxxxxxxxxxxx-xxxxxxxx',

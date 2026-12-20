@@ -51,12 +51,15 @@ import { getConsentForOauth } from '../utils/authConsent.js';
 
 export const authEvents = new EventEmitter();
 
-async function triggerPostAuthCallbacks(tokens: Credentials) {
+async function triggerPostAuthCallbacks(
+  tokens: Credentials,
+  oauthConfig: { clientId: string; clientSecret: string },
+) {
   // Construct a JWTInput object to pass to callbacks, as this is the
   // type expected by the downstream Google Cloud client libraries.
   const jwtInput: JWTInput = {
-    client_id: OAUTH_CLIENT_ID,
-    client_secret: OAUTH_CLIENT_SECRET,
+    client_id: oauthConfig.clientId,
+    client_secret: oauthConfig.clientSecret,
     refresh_token: tokens.refresh_token ?? undefined, // Ensure null is not passed
     type: 'authorized_user',
     client_email: userAccountManager.getCachedGoogleAccount() ?? undefined,
@@ -72,17 +75,16 @@ async function triggerPostAuthCallbacks(tokens: Credentials) {
 
 const userAccountManager = new UserAccountManager();
 
-//  OAuth Client ID used to initiate OAuth2Client class.
-const OAUTH_CLIENT_ID =
-  '681255809395-oo8ft2oprdrnp9e3aqf6av3hmdib135j.apps.googleusercontent.com';
-
-// OAuth Secret value used to initiate OAuth2Client class.
-// Note: It's ok to save this in git because this is an installed application
-// as described here: https://developers.google.com/identity/protocols/oauth2#installed
-// "The process results in a client ID and, in some cases, a client secret,
-// which you embed in the source code of your application. (In this context,
-// the client secret is obviously not treated as a secret.)"
-const OAUTH_CLIENT_SECRET = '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';
+function getOAuthClientConfig() {
+  const clientId = process.env['GOOGLE_OAUTH_CLIENT_ID'];
+  const clientSecret = process.env['GOOGLE_OAUTH_CLIENT_SECRET'];
+  if (!clientId?.trim() || !clientSecret?.trim()) {
+    throw new FatalAuthenticationError(
+      'Set GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET to use Google OAuth authentication.',
+    );
+  }
+  return { clientId, clientSecret };
+}
 
 // OAuth Scopes for Cloud Code authorization.
 const OAUTH_SCOPE = [
@@ -130,10 +132,10 @@ async function initOauthClient(
   authType: AuthType,
   config: Config,
 ): Promise<AuthClient> {
-  function createBaseOAuth2Client(): OAuth2Client {
+  function createBaseOAuth2Client(requireOAuthConfig = true): OAuth2Client {
+    const oauthConfig = requireOAuthConfig ? getOAuthClientConfig() : undefined;
     const client = new OAuth2Client({
-      clientId: OAUTH_CLIENT_ID,
-      clientSecret: OAUTH_CLIENT_SECRET,
+      ...oauthConfig,
       transporterOptions: {
         proxy: config.getProxy(),
       },
@@ -147,7 +149,9 @@ async function initOauthClient(
         await cacheCredentials(tokens);
       }
 
-      await triggerPostAuthCallbacks(tokens);
+      if (oauthConfig) {
+        await triggerPostAuthCallbacks(tokens, oauthConfig);
+      }
     });
 
     return client;
@@ -158,7 +162,7 @@ async function initOauthClient(
     process.env['GOOGLE_GENAI_USE_GCA'] &&
     process.env['GOOGLE_CLOUD_ACCESS_TOKEN']
   ) {
-    const client = createBaseOAuth2Client();
+    const client = createBaseOAuth2Client(false);
     client.setCredentials({
       access_token: process.env['GOOGLE_CLOUD_ACCESS_TOKEN'],
     });
@@ -192,6 +196,13 @@ async function initOauthClient(
         );
       }
     } else if (credentials) {
+      if (
+        authType === AuthType.COMPUTE_ADC &&
+        (!process.env['GOOGLE_OAUTH_CLIENT_ID']?.trim() ||
+          !process.env['GOOGLE_OAUTH_CLIENT_SECRET']?.trim())
+      ) {
+        continue;
+      }
       const client = createBaseOAuth2Client();
       client.setCredentials(credentials as Credentials);
       try {
@@ -215,6 +226,7 @@ async function initOauthClient(
           debugLogger.log('Loaded cached credentials.');
           await triggerPostAuthCallbacks(
             client.credentials || (credentials as Credentials),
+            getOAuthClientConfig(),
           );
 
           return client;
@@ -227,8 +239,6 @@ async function initOauthClient(
       }
     }
   }
-
-  const client = createBaseOAuth2Client();
 
   // In Google Compute Engine based environments (including Cloud Shell), we can
   // use Application Default Credentials (ADC) provided via its metadata server
@@ -256,6 +266,8 @@ async function initOauthClient(
       );
     }
   }
+
+  const client = createBaseOAuth2Client();
 
   if (config.isBrowserLaunchSuppressed()) {
     if (!config.isInteractive()) {
@@ -310,7 +322,7 @@ async function initOauthClient(
       );
     }
 
-    await triggerPostAuthCallbacks(client.credentials);
+    await triggerPostAuthCallbacks(client.credentials, getOAuthClientConfig());
   } else {
     // In ACP mode, we skip the interactive consent and directly open the browser
     if (!config.getAcpMode()) {
@@ -422,7 +434,7 @@ async function initOauthClient(
       message: 'Authentication succeeded\n',
     });
 
-    await triggerPostAuthCallbacks(client.credentials);
+    await triggerPostAuthCallbacks(client.credentials, getOAuthClientConfig());
   }
 
   return client;
